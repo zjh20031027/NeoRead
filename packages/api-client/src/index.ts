@@ -146,6 +146,8 @@ export class RequestError extends Error {
     readonly code?: string,
     readonly pages?: number,
     readonly status?: number,
+    /** Extra URL the server points at (e.g. a bot-challenge page). */
+    readonly url?: string,
   ) {
     super(message);
   }
@@ -185,6 +187,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       data.code,
       data.pages,
       response.status,
+      typeof data.url === "string" ? data.url : undefined,
     );
   }
   return response.status === 204 ? (undefined as T) : response.json();
@@ -760,6 +763,7 @@ export const api = {
     library: LibraryMode = "books",
     allowLarge = false,
     folder = "",
+    reference = "",
   ) => {
     const form = new FormData();
     form.append("library", library);
@@ -771,6 +775,7 @@ export const api = {
         "folder",
         folder.startsWith("folder:") ? folder.slice(7) : folder,
       );
+    if (reference) form.append("reference", reference);
     form.append("file", file);
     return request<Document>("/api/documents", { method: "POST", body: form });
   },
@@ -785,6 +790,24 @@ export const api = {
     },
   ) =>
     request<Document>("/api/documents/resolve", {
+      method: "POST",
+      body: JSON.stringify({ ref, ...options }),
+    }),
+  /**
+   * Download a paper through the server's built-in browser (web/NAS builds)
+   * and import it. Fails with code "browser_challenge" and a url when the
+   * publisher asks for human verification.
+   */
+  browserDownloadPaper: (
+    ref: string,
+    options?: {
+      library?: LibraryMode;
+      allowLarge?: boolean;
+      folder?: string;
+      smartCategory?: string;
+    },
+  ) =>
+    request<Document>("/api/papers/browser-download", {
       method: "POST",
       body: JSON.stringify({ ref, ...options }),
     }),

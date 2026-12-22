@@ -20,3 +20,9 @@ release/
 /.agents/skills/release/*
 !/.agents/skills/release/SKILL.md
 docs/MAKE.epub
+
+# fnOS / Docker build artifacts
+deploy/fnos/bundle/
+deploy/fnos/.gocache/
+deploy/fnos/.env
+deploy/fnos/assets/

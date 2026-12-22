@@ -330,11 +330,8 @@ func TestPiReadingToolsAndAcceptedContinuation(t *testing.T) {
 			return
 		}
 		requests++
-		tools := jsonText(payload.Tools)
-		for _, name := range []string{"read_passage", "library_list", "web_search", "web_fetch"} {
-			if !strings.Contains(tools, `"name":"`+name+`"`) {
-				t.Errorf("missing %s in reading session", name)
-			}
+		if len(payload.Tools) != len(documentTextToolDefinitions)+len(libraryToolDefinitions) {
+			t.Errorf("unexpected tools: %s", jsonText(payload.Tools))
 		}
 		if requests == 1 {
 			w.Header().Set("Content-Type", "text/event-stream")

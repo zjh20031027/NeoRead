@@ -97,6 +97,25 @@ type Server struct {
 	journalRankRequests    singleflight.Group
 	capabilityRecheckMu    sync.Mutex
 	capabilityRechecks     map[string]capabilityRecheck
+	// Built-in headless browser (interactive panel + paper downloads).
+	browserOnce    sync.Once
+	browserMgr     *browserManager
+	browserPaperMu sync.Mutex
+	// Paper import started from the interactive browser panel (see
+	// browser_view_import.go): the request that hit a publisher challenge is
+	// remembered so a PDF reached manually in the panel can be imported with
+	// the same library/folder options.
+	pendingImportMu sync.Mutex
+	pendingImport   *pendingImport
+	viewImportMu    sync.Mutex
+	viewImportLast  string
+	viewImportAt    time.Time
+	// Remote/LAN access with password login (see access.go).
+	remoteAccess   bool
+	accessPassword string
+	sessionKey     []byte
+	loginMu        sync.Mutex
+	loginFails     map[string]loginAttempt
 }
 
 func NewServer(s *Store, token, web string) *Server { return &Server{Store: s, Token: token, Web: web} }
@@ -395,21 +414,37 @@ func (s *Server) Handler() http.Handler {
 		respond(w, 200, v)
 	})
 	mux.HandleFunc("GET /pub/{cap}/{id}/{resource...}", s.resource)
+	mux.HandleFunc("POST /api/papers/browser-download", s.browserDownloadPaper)
+	mux.HandleFunc("GET /api/browser/ws", s.browserStream)
+	if s.remoteAccess {
+		mux.HandleFunc("GET /login", s.loginPageHandler)
+		mux.HandleFunc("POST /login", s.loginSubmitHandler)
+	}
 	if s.Web != "" {
-		mux.Handle("/", webAssets(s.Web))
+		mux.Handle("/", s.webHandler(s.Web))
 	}
 	return s.diagnosticHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host, _, err := net.SplitHostPort(r.Host)
-		if err != nil {
-			host = r.Host
-		}
-		if host != "127.0.0.1" && host != "localhost" {
-			fail(w, 403, "invalid host")
+		if !s.remoteAccess {
+			host, _, err := net.SplitHostPort(r.Host)
+			if err != nil {
+				host = r.Host
+			}
+			if host != "127.0.0.1" && host != "localhost" {
+				fail(w, 403, "invalid host")
+				return
+			}
+		} else if s.gateRemote(w, r) {
 			return
 		}
 		if origin := r.Header.Get("Origin"); origin != "" {
 			u, e := url.Parse(origin)
-			if e != nil || u.Scheme != "http" || (u.Host != r.Host && u.Host != "127.0.0.1:5173") {
+			valid := e == nil && u.Scheme == "http" && (u.Host == r.Host || u.Host == "127.0.0.1:5173")
+			// Pages served with Referrer-Policy: no-referrer send "Origin: null"
+			// on form posts, which is how the password login form submits.
+			if s.remoteAccess && origin == "null" && r.URL.Path == "/login" {
+				valid = true
+			}
+			if !valid {
 				fail(w, 403, "invalid origin")
 				return
 			}
@@ -419,7 +454,16 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' blob: 'unsafe-inline'; style-src 'self' blob: 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data: blob:; frame-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'")
 		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/health" {
 			provided := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-			if subtle.ConstantTimeCompare([]byte(provided), []byte(s.Token)) != 1 {
+			tokenOK := subtle.ConstantTimeCompare([]byte(provided), []byte(s.Token)) == 1
+			if !tokenOK && s.remoteAccess && s.validSession(r) {
+				tokenOK = true
+			}
+			// WebSocket clients cannot set an Authorization header; the panel
+			// passes the same token in the query string or relies on the cookie.
+			if !tokenOK && s.remoteAccess && r.URL.Path == "/api/browser/ws" {
+				tokenOK = subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("token")), []byte(s.Token)) == 1
+			}
+			if !tokenOK {
 				fail(w, 401, "请使用启动时提供的 NeoRead 地址")
 				return
 			}
@@ -477,6 +521,10 @@ func (s *Server) importDocument(w http.ResponseWriter, r *http.Request) {
 	if library == "" {
 		library = "books"
 	}
+	reference := strings.TrimSpace(r.FormValue("reference"))
+	if len(reference) > 2000 {
+		reference = reference[:2000]
+	}
 	if !validLibrary(library) {
 		fail(w, 400, "未知书库")
 		return
@@ -516,6 +564,21 @@ func (s *Server) importDocument(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, status, err.Error())
 		return
+	}
+	// A browser-assisted download knows the DOI/title it came from; use it
+	// directly instead of depending on text extracted from the PDF header.
+	if status < 300 && d.Library == "papers" && reference != "" {
+		lctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		ids := scholar.Detect(reference)
+		if ids.DOI == "" && ids.ArXiv == "" && !strings.HasPrefix(strings.ToLower(reference), "10.") {
+			ids.Title = reference
+		}
+		if found, lookupErr := s.lookupScholar(lctx, d.ID, ids); lookupErr == nil && found.Title != "" {
+			if updated, applyErr := s.applyFound(d.ID, fromScholar(found), found.Title, "lookup", "done"); applyErr == nil {
+				d = updated
+			}
+		}
+		cancel()
 	}
 	if status < 300 {
 		// Open windows reload the library when the revision changes, so files
@@ -1225,6 +1288,9 @@ func (s *Store) saveMessage(m Message) error {
 }
 
 func (s *Server) Close() {
+	if s.browserMgr != nil {
+		s.browserMgr.Stop()
+	}
 	s.piLogins.Range(func(_, value any) bool {
 		if login, ok := value.(*piLoginSession); ok && login.cancel != nil {
 			login.cancel()

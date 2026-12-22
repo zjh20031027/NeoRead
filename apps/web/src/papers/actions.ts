@@ -31,6 +31,7 @@ import {
   type PaperView,
 } from "./model";
 import { libraryUI, usePaperUI } from "./state";
+import { useBrowserStore } from "../browser/state";
 
 type Patch = Parameters<typeof api.update>[1];
 type SectionPreferences<L extends LibraryMode> = NonNullable<
@@ -376,6 +377,90 @@ export const looksLikeReference = (text: string) =>
   text.length <= 500 && referencePattern.test(text.trim());
 
 /** Download a paper by identifier, link or title and show it in the list. */
+/**
+ * Subscription publishers often reject the server's plain HTTP download with
+ * a bot challenge. The desktop app then downloads the PDF in a hidden browser
+ * on the campus network and uploads it like a local file.
+ */
+async function importWithBrowserDownload(ref: string, target: string) {
+  const desktop = window.neoreadDesktop;
+  if (!desktop?.downloadPaper) return null;
+  let paper: Awaited<ReturnType<NonNullable<typeof desktop.downloadPaper>>>;
+  try {
+    paper = await desktop.downloadPaper(ref);
+  } catch (error) {
+    throw new Error(t("自动下载失败：{{message}}", { message: (error as Error).message }));
+  }
+  const bytes = new Uint8Array(paper.bytes);
+  const file = new File([bytes.buffer], paper.name || "paper.pdf", {
+    type: "application/pdf",
+  });
+  const reference = paper.doi || paper.title || ref;
+  let doc: Document;
+  try {
+    doc = await api.import(file, "papers", false, target, reference);
+  } catch (error) {
+    if (!(error instanceof RequestError) || error.code !== "large-paper")
+      throw error;
+    const library = await confirmLargePaper();
+    if (!library) throw new Error(t("已取消导入"));
+    doc = await api.import(
+      file,
+      library,
+      true,
+      library === "papers" ? target : "",
+      reference,
+    );
+  }
+  if (doc.library === "papers" && !paper.doi) {
+    doc = await api.lookupMetadata(doc.id).catch(() => doc);
+  }
+  return doc;
+}
+
+/**
+ * Web/NAS builds have no Electron desktop shell, so the hidden-browser
+ * download runs on the server's built-in Chromium instead. When the publisher
+ * wants human verification, the challenge page opens in the browser panel and
+ * the reader retries the import once the check is done.
+ */
+async function importWithServerBrowser(ref: string, target: string) {
+  const smartCategory = target.startsWith("smart:") ? target.slice(6) : "";
+  const folder = smartCategory
+    ? ""
+    : target.startsWith("folder:")
+      ? target.slice(7)
+      : target;
+  const options = (library: LibraryMode, allowLarge: boolean) => ({
+    library,
+    allowLarge,
+    folder: library === "papers" ? folder : "",
+    smartCategory: library === "papers" ? smartCategory : "",
+  });
+  try {
+    return await api.browserDownloadPaper(ref, options("papers", false));
+  } catch (error) {
+    if (error instanceof RequestError && error.code === "large-paper") {
+      const library = await confirmLargePaper();
+      if (!library) throw new Error(t("已取消导入"));
+      return api.browserDownloadPaper(ref, options(library, true));
+    }
+    if (
+      error instanceof RequestError &&
+      error.code === "browser_challenge" &&
+      error.url
+    ) {
+      useBrowserStore.getState().openWith(error.url);
+      throw new Error(
+        t("出版商要求人机验证：已在内置浏览器中打开该页面，请完成验证后重新点击导入"),
+      );
+    }
+    throw new Error(
+      t("自动下载失败：{{message}}", { message: (error as Error).message }),
+    );
+  }
+}
+
 export async function importReference(ref: string, target = "") {
   const smartCategory = target.startsWith("smart:") ? target.slice(6) : "";
   const folder = smartCategory
@@ -394,15 +479,21 @@ export async function importReference(ref: string, target = "") {
         })
       : await api.resolveDocument(ref.trim());
   } catch (error) {
-    if (!(error instanceof RequestError) || error.code !== "large-paper")
-      throw error;
-    const library = await confirmLargePaper();
-    if (!library) throw new Error(t("已取消导入"));
-    doc = await api.resolveDocument(ref.trim(), {
-      library,
-      allowLarge: true,
-      ...(library === "papers" ? category : {}),
-    });
+    if (error instanceof RequestError && error.code === "large-paper") {
+      const library = await confirmLargePaper();
+      if (!library) throw new Error(t("已取消导入"));
+      doc = await api.resolveDocument(ref.trim(), {
+        library,
+        allowLarge: true,
+        ...(library === "papers" ? category : {}),
+      });
+    } else if (window.neoreadDesktop?.downloadPaper) {
+      const downloaded = await importWithBrowserDownload(ref.trim(), target);
+      if (!downloaded) throw error;
+      doc = downloaded;
+    } else {
+      doc = await importWithServerBrowser(ref.trim(), target);
+    }
   }
   await refreshLibrary().catch(() => {});
   const ui = usePaperUI.getState();

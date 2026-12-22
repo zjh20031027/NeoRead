@@ -9,6 +9,8 @@
 </p>
 
 > NeoRead的命名灵感完全来源于NeoVim，纪念那个离我渐渐远去的古法编辑器。
+>
+> **本仓库是 fnOS / Docker 适配分支（默认分支 `fnos-docker`）**：在上游 0.17.1 基础上新增容器化部署、远程访问与密码登录、内置无头浏览器，以及论文 PDF 导入增强，详见 [deploy/fnos/README.md](deploy/fnos/README.md)。
 
 本地优先的 EPUB / PDF 阅读器，面向长篇书籍与短篇文献，兼顾原版排版、双语对照与可溯源的 AI 助读。
 
@@ -111,6 +113,17 @@ assets/            # 应用图标与社区二维码
 ```
 
 **当前尚未支持之处**：目前主要面向无 DRM 加密、横排从左到右排版的 EPUB 与 PDF。受密码保护的 PDF、PDF 页面缩略图侧栏、后台全库 PDF 全文索引、Ollama 专用接入以及阅读统计暂未支持；跨页的复杂 PDF 选区暂不生成高亮，固定版式 EPUB、竖排、从右向左排版与复杂脚注仍在用更多真实书籍持续打磨。后续规划可查看[路线图](docs/roadmap.md)。
+
+## Docker / NAS 部署（fnOS 适配分支）
+
+本分支提供容器化部署方式：容器内同时运行 Go 服务端、Node 处理器与无头 Chromium，浏览器访问即可使用文献库、AI 阅读、翻译与论文导入。构建脚本、环境变量与常见问题见 [deploy/fnos/README.md](deploy/fnos/README.md)。
+
+```sh
+bash deploy/fnos/build-bundle.sh
+cd deploy/fnos/bundle
+cp .env.example .env    # 修改 NEOREAD_PASSWORD
+sudo docker compose up -d --build
+```
 
 ## 性能
 

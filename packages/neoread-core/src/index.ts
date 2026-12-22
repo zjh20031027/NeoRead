@@ -895,7 +895,6 @@ export interface Message {
   usage?: TokenCounts;
   /** Local skill name explicitly selected for this user question. */
   skill?: string;
-  /** Saved permission for this question. An omitted value means false. */
   webSearch?: boolean;
   tools?: ToolActivity[];
   workTimeline?: WorkTimelinePart[];
@@ -1054,19 +1053,14 @@ export interface APIProfile extends Omit<APIConnection, "model"> {
 export type ReasoningEffort = "low" | "medium" | "high" | "max";
 
 export interface WebSearchConfig {
-  /**
-   * Public services first. Auto never uses a saved key; DeepSeek and Keenable
-   * are last resorts only with a key. Off disables search and page fetches.
-   * Legacy "" migrates to auto on read and means off on write.
-   */
-  provider: "" | "auto" | "off" | "deepseek" | "keenable";
+  provider: "" | "deepseek" | "keenable";
   url: string;
   key?: string;
   hasKey: boolean;
 }
 
 export interface AIConfig {
-  /** Omission selects automatic public search without a custom fallback. */
+  /** Persistent search permissions and a search connection independent of the model. */
   webSearch?: WebSearchConfig;
   primary: string;
   models: Record<string, string>;

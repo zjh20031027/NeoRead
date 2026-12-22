@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld("neoreadDesktop", {
   platform: process.platform,
   saveExportFile: (name: string, bytes: Uint8Array) =>
     ipcRenderer.invoke("neoread:save-export-file", name, bytes),
+  downloadPaper: (ref: string) => proxyRequest("neoread:download-paper", ref),
   markdownPDF: (id: string, html: string) =>
     ipcRenderer.invoke("neoread:markdown-pdf", id, html),
   cancelMarkdownPDF: (id: string) =>

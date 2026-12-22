@@ -9,6 +9,8 @@
 </p>
 
 > The name NeoRead is inspired entirely by NeoVim — a tribute to the classic editor slowly drifting further away from me.
+>
+> **This repository is the fnOS / Docker fork (default branch `fnos-docker`)**: on top of upstream 0.17.1 it adds containerized deployment, remote access with password login, a built-in headless browser, and improved paper PDF import. See [deploy/fnos/README.md](deploy/fnos/README.md).
 
 A local-first EPUB / PDF reader for long-form books and short-form articles & literature, combining native layout fidelity, side-by-side translation, and source-grounded AI assistance.
 
@@ -111,6 +113,17 @@ assets/            # App icons and community QR code
 ```
 
 **Current limitations**: NeoRead currently targets DRM-free EPUBs and PDFs with horizontal, left-to-right text. Password-protected PDFs, a PDF page-thumbnail sidebar, background library-wide PDF full-text indexing, dedicated Ollama integration, and reading statistics are not yet supported; complex cross-page PDF selections do not create highlights yet. Fixed-layout EPUBs, vertical text, right-to-left layouts, and complex footnotes are still being refined against more real-world books. See the [roadmap (Chinese)](docs/roadmap.md) for upcoming work.
+
+## Docker / NAS Deployment (fnOS Fork)
+
+This branch ships a containerized deployment: the container runs the Go server, Node processor, and headless Chromium, and the web UI provides the paper library, AI reading, translation, and paper import. See [deploy/fnos/README.md](deploy/fnos/README.md) for the build script, environment variables, and FAQ.
+
+```sh
+bash deploy/fnos/build-bundle.sh
+cd deploy/fnos/bundle
+cp .env.example .env    # set NEOREAD_PASSWORD
+sudo docker compose up -d --build
+```
 
 ## Performance
 

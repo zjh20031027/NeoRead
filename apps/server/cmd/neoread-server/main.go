@@ -30,6 +30,8 @@ var buildCommit = "unknown"
 func main() {
 	data := flag.String("data", ".neoread", "local library directory")
 	port := flag.String("port", "17840", "loopback port, 0 for automatic")
+	listen := flag.String("listen", "", "serve a LAN/NAS browser on this address, e.g. 0.0.0.0:8080 (enables password login)")
+	password := flag.String("password", os.Getenv("NEOREAD_PASSWORD"), "login password for remote access")
 	web := flag.String("web", "", "built web directory")
 	connector := flag.Bool("connector", true, "enable NeoRead Connector listener")
 	citeCredential := flag.String("cite-credential", "", "credential file for the Word and WPS plugins")
@@ -139,12 +141,29 @@ func main() {
 		}
 		token = hex.EncodeToString(b)
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:"+*port)
+	addr := "127.0.0.1:" + *port
+	remote := *listen != ""
+	generatedPassword := false
+	if remote {
+		addr = *listen
+		if *password == "" {
+			b := make([]byte, 5)
+			if _, err = rand.Read(b); err != nil {
+				log.Fatal(err)
+			}
+			*password = hex.EncodeToString(b)
+			generatedPassword = true
+		}
+	}
+	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		log.Fatal(err)
 	}
-	recorder.Secrets = append(recorder.Secrets, token)
+	recorder.Secrets = append(recorder.Secrets, token, *password)
 	server := neoread.NewServer(store, token, *web)
+	if remote {
+		server.SetRemoteAccess(*password)
+	}
 	server.SetDiagnostics(recorder)
 	defer server.Close()
 	if err := server.PrepareStartupSettings(); err != nil {
@@ -158,6 +177,7 @@ func main() {
 	defer stopAutomations()
 	stopProcessing := server.StartProcessingAsync(runContext)
 	defer func() { cancelRun(); runtimeenv.Default.Stop(); stopProcessing() }()
+	go server.WarmBrowser(runContext)
 	if !*connector {
 		server.SetConnectorUnavailable("disabled")
 	} else {
@@ -190,7 +210,14 @@ func main() {
 	} else {
 		defer removeDiscovery()
 	}
-	ready, _ := json.Marshal(map[string]string{"url": "http://" + listener.Addr().String(), "token": token})
+	readyInfo := map[string]string{"url": "http://" + listener.Addr().String(), "token": token}
+	if remote {
+		readyInfo["remote"] = "1"
+		if generatedPassword {
+			readyInfo["password"] = *password
+		}
+	}
+	ready, _ := json.Marshal(readyInfo)
 	fmt.Println(string(ready))
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)

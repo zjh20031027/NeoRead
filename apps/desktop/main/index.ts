@@ -54,6 +54,7 @@ import { devIsolation } from "./dev-isolation";
 import { documentArguments, documentFile } from "./open-files";
 import { ChatFileError, chatFileRegistry } from "./chat-files";
 import { paperAttachmentFiles } from "./paper-attachment-files";
+import { downloadPaperWithBrowser } from "./paper-download";
 import {
   migrateReaderData,
   detectReaderMigration,
@@ -1005,6 +1006,14 @@ app
       )
         throw new Error("Invalid sender");
     };
+    ipcMain.handle("neoread:download-paper", async (event, ref: unknown) => {
+      settingsSender(event);
+      if (typeof ref !== "string" || !ref.trim() || ref.length > 2000)
+        throw new Error("请填写 DOI、论文链接或完整标题");
+      const paper = await downloadPaperWithBrowser(ref);
+      diagnostics?.record("paper.browser_download");
+      return paper;
+    });
     ipcMain.handle(
       "neoread:save-export-file",
       async (event, name: unknown, bytes: unknown) => {

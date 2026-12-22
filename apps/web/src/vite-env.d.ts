@@ -3,6 +3,13 @@
 interface Window {
   neoreadDesktop?: {
     saveExportFile?: (name: string, bytes: Uint8Array) => Promise<boolean>;
+    downloadPaper?: (ref: string) => Promise<{
+      name: string;
+      bytes: Uint8Array;
+      doi?: string;
+      title?: string;
+      source?: string;
+    }>;
     markdownPDF?: (id: string, html: string) => Promise<Uint8Array>;
     cancelMarkdownPDF?: (id: string) => Promise<void>;
     platform: string;

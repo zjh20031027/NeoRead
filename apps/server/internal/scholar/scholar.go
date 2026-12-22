@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"html"
 	"io"
-	"neoread.local/server/internal/runtimeenv"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"regexp"
 	"strings"
@@ -94,9 +94,15 @@ func New(maxPDF int64) *Client {
 		DOIResolver:     "https://doi.org/",
 		MaxPDF:          maxPDF,
 	}
+	// Paper downloads always use a direct connection: on a campus network the
+	// library's subscriptions are tied to the campus IP, and a system proxy
+	// would hide it. The cookie jar keeps publisher session cookies across the
+	// landing page and PDF requests.
+	jar, _ := cookiejar.New(nil)
 	c.HTTP = &http.Client{
-		Timeout:   90 * time.Second,
-		Transport: &http.Transport{Proxy: runtimeenv.Proxy, TLSHandshakeTimeout: 15 * time.Second, ResponseHeaderTimeout: 30 * time.Second},
+		Jar:     jar,
+		Timeout: 90 * time.Second,
+		Transport: &http.Transport{Proxy: nil, TLSHandshakeTimeout: 15 * time.Second, ResponseHeaderTimeout: 30 * time.Second},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 8 {
 				return errors.New("too many redirects")
@@ -154,7 +160,7 @@ func (c *Client) checkURL(u *url.URL) error {
 	return nil
 }
 
-const userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36 NeoRead"
+const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"
 
 func (c *Client) get(ctx context.Context, raw, accept string, limit int64) ([]byte, string, string, error) {
 	u, err := url.Parse(raw)

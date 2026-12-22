@@ -1,0 +1,52 @@
+services:
+  neoread:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-bookworm-slim}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+        DEBIAN_MIRROR: ${DEBIAN_MIRROR:-}
+    image: neoread-fnos:0.17.1
+    container_name: neoread
+    restart: unless-stopped
+    ports:
+      - "${NEOREAD_PORT:-17840}:8080"
+    environment:
+      NEOREAD_PASSWORD: "${NEOREAD_PASSWORD:?请在 .env 中设置 NEOREAD_PASSWORD}"
+      NEOREAD_TOKEN: "${NEOREAD_TOKEN:-}"
+      # Agent 工作区的默认根目录（容器内无桌面环境，不能使用系统“文档”目录）
+      NEOREAD_DOCUMENTS_DIRECTORY: /data/workspace
+      # 可选：额外的本地 CA 证书（PEM），用于信任自建 HTTPS 网关
+      NODE_EXTRA_CA_CERTS: "${NEOREAD_EXTRA_CA_CERTS:-}"
+      # 任意 .crt 放入 data/certs/extra/ 即可：启动时与系统根证书合并为 ca-bundle，
+      # Go 服务端经 SSL_CERT_FILE 信任它们，Node 子进程经 NODE_EXTRA_CA_CERTS 信任它们
+      TZ: "${TZ:-Asia/Shanghai}"
+      NEOREAD_BROWSER_BIN: /usr/bin/chromium
+      NEOREAD_BROWSER_ARGS: "--no-sandbox --disable-dev-shm-usage"
+      NEOREAD_NODE: node
+      NEOREAD_AGENT: /app/agent/dist/main.mjs
+      NEOREAD_PROCESSOR: /app/processor/main.mjs
+    # Go 服务端只读取系统根证书（SSL_CERT_FILE/SSL_CERT_DIR），不认 NODE_EXTRA_CA_CERTS；
+    # 这里在启动时把 /data/certs/extra/*.crt 并入系统根证书，再交给 tini 启动服务
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        if ls /data/certs/extra/*.crt >/dev/null 2>&1; then
+          cat /etc/ssl/certs/ca-certificates.crt /data/certs/extra/*.crt > /tmp/ca-bundle.crt
+          export SSL_CERT_FILE=/tmp/ca-bundle.crt
+        fi
+        exec /usr/bin/tini -- /app/neoread-server --data /data --web /app/web --listen 0.0.0.0:8080
+    volumes:
+      # 书库、PDF、批注、AI 配置与浏览器 Cookie 全部保存在这里
+      - "${NEOREAD_DATA_DIR:-./data}:/data"
+    # Chromium 与 onnxruntime 需要较大的共享内存
+    shm_size: "1gb"
+    security_opt:
+      - seccomp:unconfined
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"

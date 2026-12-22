@@ -1,11 +1,13 @@
 package neoread
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
 	"math"
+	"net"
 	"net/http"
 	"regexp"
 	"runtime/debug"
@@ -36,6 +38,12 @@ type diagnosticResponse struct {
 }
 
 func (w *diagnosticResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// Hijack lets the WebSocket endpoint (browser panel) upgrade the connection
+// through this diagnostic wrapper.
+func (w *diagnosticResponse) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return http.NewResponseController(w.ResponseWriter).Hijack()
+}
 func (w *diagnosticResponse) WriteHeader(code int) {
 	if w.status == 0 {
 		w.status = code

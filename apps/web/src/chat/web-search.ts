@@ -1,6 +1,10 @@
 import type { WebSearchConfig } from "@neoread/core";
 
-/** Public search needs no credentials. Only a new, explicit opt-out disables it. */
+/** A request captures the saved permission; there is no per-composer toggle. */
 export function webSearchEnabled(provider: string, config?: WebSearchConfig) {
-  return !!provider && config?.provider !== "off";
+  if (!config) return false;
+  if (!provider || !config.url) return false;
+  // Keenable answers without a key; the optional key only lifts rate limits.
+  if (config.provider === "keenable") return true;
+  return config.provider === "deepseek" && config.hasKey;
 }

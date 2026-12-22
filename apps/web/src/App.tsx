@@ -14,6 +14,7 @@ import {
   Command,
   X,
   CirclePlus,
+  Globe,
   Hammer,
 } from "lucide-react";
 import { version } from "../../desktop/package.json";
@@ -74,6 +75,8 @@ import {
 import { ImportPaperDialog } from "./papers/ImportPaperDialog";
 import { LibraryModeSwitcher, libraryModes } from "./LibraryModeSwitcher";
 import { Settings } from "./Settings";
+import { BrowserPanel } from "./browser/BrowserPanel";
+import { useBrowserStore } from "./browser/state";
 import { PrimaryLanguageDialog } from "./PrimaryLanguageDialog";
 import {
   sectionTarget,
@@ -798,6 +801,16 @@ export function App() {
                 }
               />
               <div className="sidebar-bottom">
+                {!window.neoreadDesktop && (
+                  <Button
+                    className="sidebar-rail-button mb-2 h-10 w-full gap-2 rounded-full"
+                    title={nav ? undefined : t("浏览器")}
+                    onClick={() => useBrowserStore.getState().openWith()}
+                  >
+                    <Globe className="size-4" />
+                    <span className="nav-label">{t("浏览器")}</span>
+                  </Button>
+                )}
                 <Button
                   className="sidebar-rail-button mb-2 h-10 w-full gap-2 rounded-full"
                   title={nav ? undefined : t("工作台")}
@@ -1105,6 +1118,7 @@ export function App() {
           onOpenChange={setImportingPaper}
           onChooseFiles={(folder) => chooseFiles(folder)}
         />
+        <BrowserPanel />
         <GuideHost
           ready={
             !loading && !error && settingsHydrated && !!theme.primaryLanguage

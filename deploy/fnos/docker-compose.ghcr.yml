@@ -1,0 +1,43 @@
+# Prebuilt image from GitHub Container Registry (no local build required).
+# Usage:
+#   cp .env.example .env    # set NEOREAD_PASSWORD
+#   sudo docker compose -f docker-compose.ghcr.yml up -d
+#
+# Image: ghcr.io/zjh20031027/neoread-fnos:0.17.1 (linux/amd64)
+services:
+  neoread:
+    image: ${NEOREAD_IMAGE:-ghcr.io/zjh20031027/neoread-fnos:0.17.1}
+    container_name: neoread
+    restart: unless-stopped
+    ports:
+      - "${NEOREAD_PORT:-17840}:8080"
+    environment:
+      NEOREAD_PASSWORD: "${NEOREAD_PASSWORD:?please set NEOREAD_PASSWORD in .env}"
+      NEOREAD_TOKEN: "${NEOREAD_TOKEN:-}"
+      NEOREAD_DOCUMENTS_DIRECTORY: /data/workspace
+      NODE_EXTRA_CA_CERTS: "${NEOREAD_EXTRA_CA_CERTS:-}"
+      TZ: "${TZ:-Asia/Shanghai}"
+      NEOREAD_BROWSER_BIN: /usr/bin/chromium
+      NEOREAD_BROWSER_ARGS: "--no-sandbox --disable-dev-shm-usage"
+      NEOREAD_NODE: node
+      NEOREAD_AGENT: /app/agent/dist/main.mjs
+      NEOREAD_PROCESSOR: /app/processor/main.mjs
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        if ls /data/certs/extra/*.crt >/dev/null 2>&1; then
+          cat /etc/ssl/certs/ca-certificates.crt /data/certs/extra/*.crt > /tmp/ca-bundle.crt
+          export SSL_CERT_FILE=/tmp/ca-bundle.crt
+        fi
+        exec /usr/bin/tini -- /app/neoread-server --data /data --web /app/web --listen 0.0.0.0:8080
+    volumes:
+      - "${NEOREAD_DATA_DIR:-./data}:/data"
+    shm_size: "1gb"
+    security_opt:
+      - seccomp:unconfined
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"

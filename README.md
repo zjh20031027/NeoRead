@@ -1,5 +1,7 @@
 # NeoRead for fnOS / Docker（Web 服务 + 内置浏览器）
 
+**简体中文** · [English](README.en.md)
+
 把 NeoRead 以 Docker 容器方式部署到飞牛 OS（fnOS）或任意 x86_64 Linux（Debian 12 基础镜像）：
 
 - 浏览器访问网页即可使用全部功能：文献库、AI 阅读、翻译、论文 PDF 导入；

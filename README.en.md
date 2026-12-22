@@ -1,5 +1,7 @@
 # NeoRead for fnOS / Docker (Web Service + Built-in Browser)
 
+[简体中文](README.md) · **English**
+
 Deploy NeoRead as a Docker container on fnOS (Feiniu OS) or any x86_64 Linux machine (Debian 12 base image):
 
 - Access all features from a browser: library, AI-assisted reading, translation, and paper PDF import;

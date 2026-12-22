@@ -30,6 +30,8 @@ This branch (`fnos-docker`) is based on the upstream [cynicalight/NeoRead](https
 | `deploy/fnos/docker-compose.yml` | Service orchestration (ports, volumes, shared memory, environment variables) |
 | `deploy/fnos/.env.example` | Example environment variables |
 | `deploy/fnos/build-bundle.sh` | Prepares the build context (copies source, compiles Go server, downloads PDFium and layout model) |
+| `deploy/fnos/docker-compose.ghcr.yml` | Compose file for the prebuilt GHCR image (no local build required) |
+| `.github/workflows/docker-publish.yml` | GitHub Actions workflow that builds and publishes the image to GHCR on pushes to `fnos-docker` |
 | `deploy/fnos/README.md` | This file |
 
 ## Prerequisites
@@ -37,6 +39,19 @@ This branch (`fnos-docker`) is based on the upstream [cynicalight/NeoRead](https
 - x86_64 Linux, Docker 24+ and Compose v2 (on fnOS, Docker commands may require `sudo`);
 - About 4 GB RAM and 6 GB free disk space (image ≈ 1.8 GB, build cache not included);
 - The build stage needs access to Docker Hub, the npm registry, GitHub, and Hugging Face (mirror options are available for networks in mainland China; see below).
+
+## Using the prebuilt GHCR image (recommended)
+
+No local compilation needed; pull the image directly from GitHub Container Registry:
+
+```bash
+git clone https://github.com/zjh20031027/NeoRead.git
+cd NeoRead/deploy/fnos
+cp .env.example .env    # set NEOREAD_PASSWORD
+sudo docker compose -f docker-compose.ghcr.yml up -d
+```
+
+The image is `ghcr.io/zjh20031027/neoread-fnos:0.17.1` (`latest` is published as well), built and published automatically by `.github/workflows/docker-publish.yml` on pushes to the `fnos-docker` branch (linux/amd64). The data directory is still `./data` (configurable via `NEOREAD_DATA_DIR`); login password, port, private CA, and other variables are identical to the local build workflow.
 
 ## Build and start
 

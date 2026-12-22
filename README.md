@@ -30,6 +30,8 @@
 | `deploy/fnos/docker-compose.yml` | 服务编排（端口、卷、共享内存、环境变量） |
 | `deploy/fnos/.env.example` | 环境变量示例 |
 | `deploy/fnos/build-bundle.sh` | 准备构建上下文（复制源码、编译 Go 服务端、下载 PDFium 与版面模型） |
+| `deploy/fnos/docker-compose.ghcr.yml` | 使用 GHCR 预构建镜像的编排（无需本地构建） |
+| `.github/workflows/docker-publish.yml` | GitHub Actions 工作流：推送 `fnos-docker` 时自动构建并发布镜像到 GHCR |
 | `deploy/fnos/README.md` | 本文件 |
 
 ## 前置要求
@@ -37,6 +39,19 @@
 - x86_64 Linux，Docker 24+ 与 Compose v2（fnOS 上 Docker 命令可能需要 `sudo`）；
 - 约 4 GB 内存、6 GB 可用磁盘（镜像约 1.8 GB，构建缓存另计）；
 - 构建阶段需要访问 Docker Hub、npm 源、GitHub、Hugging Face（国内网络可用镜像参数，见下文）。
+
+## 使用 GHCR 预构建镜像（推荐）
+
+无需本地编译，直接从 GitHub Container Registry 拉取镜像：
+
+```bash
+git clone https://github.com/zjh20031027/NeoRead.git
+cd NeoRead/deploy/fnos
+cp .env.example .env    # 修改 NEOREAD_PASSWORD
+sudo docker compose -f docker-compose.ghcr.yml up -d
+```
+
+镜像为 `ghcr.io/zjh20031027/neoread-fnos:0.17.1`（同时发布 `latest`），由 `.github/workflows/docker-publish.yml` 在推送 `fnos-docker` 分支时自动构建发布（linux/amd64）。数据目录仍为 `./data`，可用 `NEOREAD_DATA_DIR` 修改；登录密码、端口、私有 CA 等变量与本地构建方式完全一致。
 
 ## 构建与启动
 

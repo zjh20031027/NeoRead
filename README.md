@@ -154,3 +154,17 @@ data/certs/extra/<name>.crt
 ## 许可与致谢
 
 本分支是上游 [cynicalight/NeoRead](https://github.com/cynicalight/NeoRead) 的 fork，上游仓库当前未附带根目录 LICENSE 文件，版权归原作者所有。本分支仅补充容器化部署与论文导入相关改动，若上游作者对分发方式有异议，可随时调整或撤回。
+
+## 效果图
+
+**网页版文库**：顶部多文档标签栏、左侧分类导航与论文列表。
+
+![NeoRead 网页版文库：顶部多文档标签栏、左侧分类导航与全部论文列表](docs/screenshots/library.png)
+
+**阅读界面**：左侧目录、中间 PDF 原文与右侧 Agent 助读面板。
+
+![NeoRead 网页版阅读界面：左侧目录、中间 PDF 原文与右侧 Agent 助读面板](docs/screenshots/reader.png)
+
+**内置浏览器**：在面板中打开期刊页面，完成验证后一键导入 PDF。
+
+![NeoRead 网页版内置浏览器：打开期刊论文页面并一键导入 PDF](docs/screenshots/browser.png)
